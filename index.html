@@ -771,6 +771,12 @@ tr:last-child td{border-bottom:0}
       <span>탭하면 바로 계산</span>
     </div>
     <div class="chips" role="group" aria-label="단지 선택">
+      <button class="chip" type="button" data-name="e편한세상염창" data-price="175000" aria-pressed="false">
+        <span class="nm">e편한세상염창</span><span class="pr">17억 5,000</span>
+      </button>
+      <button class="chip" type="button" data-name="래미안에스티움" data-price="193750" aria-pressed="false">
+        <span class="nm">래미안에스티움</span><span class="pr">19억 3,750</span>
+      </button>
       <button class="chip" type="button" data-name="영등포푸르지오" data-price="157500" aria-pressed="false">
         <span class="nm">영등포푸르지오</span><span class="pr">15억 7,500</span>
       </button>
@@ -1325,7 +1331,7 @@ tr:last-child td{border-bottom:0}
       <summary><span class="n">07</span>틱톡 영상 → 이 계산기로 바로 연결하기<span class="chev"></span></summary>
       <div class="body">
         <p>주소 뒤에 값을 붙이면 그 단지의 매매가로 자동 세팅됩니다. 영상 고정댓글·프로필 링크에 단지별로 다른 주소를 넣어두면, 시청자가 누르자마자 자기 집 계산이 뜹니다.</p>
-        <p class="ex">?price=157500&amp;name=영등포푸르지오<br>?price=218000&amp;name=아크로타워스퀘어<br>?price=155000&amp;name=구로 대림1·2차<br>?price=237000&amp;name=마포래미안푸르지오<br>?price=127000&amp;name=두산위브</p>
+        <p class="ex">?price=175000&amp;name=e편한세상염창<br>?price=193750&amp;name=래미안에스티움<br>?price=157500&amp;name=영등포푸르지오<br>?price=218000&amp;name=아크로타워스퀘어<br>?price=155000&amp;name=구로 대림1·2차<br>?price=237000&amp;name=마포래미안푸르지오<br>?price=127000&amp;name=두산위브</p>
         <div class="tbl-wrap">
           <table>
             <thead><tr><th>파라미터</th><th>값</th></tr></thead>
@@ -1509,7 +1515,8 @@ tr:last-child td{border-bottom:0}
   function extras(priceMan){
     var b = bondLoss(priceMan);
     var legal = 800000; // 법무사·등기 실비(추정)
-    var stamp = priceMan > 100000 ? 175000 : (priceMan > 10000 ? 100000 : 0);
+    // 인지세법 제3조(부동산 소유권 이전 계약서): 1억 초과~10억 이하 15만원, 10억 초과 35만원 — 매수인 1/2 부담
+    var stamp = priceMan > 100000 ? 175000 : (priceMan > 10000 ? 75000 : 0);
     return {
       legal: legal, stamp: stamp, bond: b.loss, face: b.face, per: b.per, base: b.base,
       total: legal + stamp + b.loss
@@ -1842,7 +1849,8 @@ tr:last-child td{border-bottom:0}
       var eok = w / 10000;
       return (Math.round(eok*100)/100) + "억";
     }
-    return comma(w) + "만";
+    var r = Math.round(w * 10) / 10, p = String(r).split(".");
+    return comma(+p[0]) + (p[1] ? "." + p[1] : "") + "만";
   }
   function wonStr(v){ return comma(v) + "원"; }
   // 큰 숫자를 <small> 단위와 함께
@@ -1925,6 +1933,41 @@ tr:last-child td{border-bottom:0}
     }
     var tab = q.tab;
     return { touched: touched, tab: (tab === "2" || tab === "cost") ? "cost" : null };
+  }
+
+  /* ---------- ?name= 단지 칩 동기화 ---------- */
+  function chipPriceText(p){
+    if(p >= 10000){
+      var eok = Math.floor(p / 10000), rest = Math.round(p - eok * 10000);
+      return rest === 0 ? eok + "억" : eok + "억 " + comma(rest);
+    }
+    return comma(p) + "만";
+  }
+  function ensureNameChip(){
+    if(!S.name) return null;
+    var box = document.querySelector(".chips");
+    if(!box || typeof box.insertBefore !== "function") return null;
+    var list = box.querySelectorAll(".chip"), match = null;
+    for(var i = 0; i < list.length; i++){
+      if(list[i].dataset && list[i].dataset.name === S.name){ match = list[i]; break; }
+    }
+    if(match) return match;
+    var btn = document.createElement("button");
+    btn.className = "chip";
+    btn.type = "button";
+    btn.dataset.name = S.name;
+    btn.dataset.price = String(S.price);
+    btn.setAttribute("aria-pressed", "true");
+    var nm = document.createElement("span");
+    nm.className = "nm";
+    nm.textContent = S.name;
+    var pr = document.createElement("span");
+    pr.className = "pr";
+    pr.textContent = chipPriceText(S.price);
+    btn.appendChild(nm);
+    btn.appendChild(pr);
+    box.insertBefore(btn, box.firstChild);
+    return btn;
   }
 
   /* ---------- 입력 필드 ---------- */
@@ -2262,9 +2305,9 @@ tr:last-child td{border-bottom:0}
       ? "1주택 취득일 때만 받을 수 있습니다"
       : (S.price > 120000 ? "12억원 초과라 대상이 아닙니다" : "해당하면 취득세에서 최대 200만원을 뺍니다");
 
-    // 프리셋 칩 상태
+    // 프리셋 칩 상태 (?name= 으로 들어온 단지명이 있으면 이름 일치로 활성화)
     document.querySelectorAll(".chip").forEach(function(chip){
-      var on = (+chip.dataset.price === S.price) && (chip.dataset.name === S.name || S.name === "");
+      var on = S.name ? (chip.dataset.name === S.name) : (+chip.dataset.price === S.price);
       chip.setAttribute("aria-pressed", on ? "true" : "false");
     });
 
@@ -2689,8 +2732,22 @@ tr:last-child td{border-bottom:0}
   /* ---------- 시작 ---------- */
   restore();
   var params = applyParams();
+  var nameChip = ensureNameChip();
   bind();
   renderAll(true);
+  if(nameChip && nameChip.scrollIntoView){
+    try{
+      nameChip.scrollIntoView({inline:"nearest", block:"nearest"});
+      // 가로 스크롤 영역에서 scroll-snap 이 먼저 칸에 붙어 일부만 보이면 가운데로 보정
+      var chipBox = nameChip.parentNode;
+      if(chipBox && chipBox.getBoundingClientRect){
+        var cr = nameChip.getBoundingClientRect(), br = chipBox.getBoundingClientRect();
+        if(cr.left < br.left - 1 || cr.right > br.right + 1){
+          nameChip.scrollIntoView({inline:"center", block:"nearest"});
+        }
+      }
+    }catch(e){}
+  }
 
   // 탭: URL > 이전 방문(이번 세션)
   var startTab = params && params.tab ? params.tab : null;
